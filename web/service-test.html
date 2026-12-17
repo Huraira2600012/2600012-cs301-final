@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskService Tests</title>
+  <style>
+    body { font-family: monospace; padding: 20px; }
+    .pass { color: green; font-weight: bold; }
+    .fail { color: red; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>TaskService Checks</h1>
+  <div id="output"></div>
+
+  <script type="module">
+    import { TaskService, MemoryStorage, NotFoundError, ValidationError } from "./taskService.js";
+
+    const out = document.getElementById("output");
+    function check(name, fn) {
+      Promise.resolve()
+        .then(fn)
+        .then(() => {
+          out.innerHTML += `<div class="pass">PASS: ${name}</div>`;
+        })
+        .catch((err) => {
+          out.innerHTML += `<div class="fail">FAIL: ${name} -> ${err.message}</div>`;
+        });
+    }
+
+    const svc = new TaskService(new MemoryStorage(), { maxTasks: 3 });
+
+    check("Add valid task", () => {
+      const t = svc.add({ title: "Buy milk", priority: "low" });
+      if (t.id !== 1) throw new Error("Expected id 1");
+    });
+
+    check("Get all returns 1 task", () => {
+      if (svc.getAll().length !== 1) throw new Error("Expected 1 task");
+    });
+
+    check("ValidationError on short title", () => {
+      try {
+        svc.add({ title: "Hi", priority: "low" });
+        throw new Error("Should have thrown ValidationError");
+      } catch (e) {
+        if (!(e instanceof ValidationError)) throw e;
+      }
+    });
+
+    check("NotFoundError on missing task", () => {
+      try {
+        svc.getById(999);
+        throw new Error("Should have thrown NotFoundError");
+      } catch (e) {
+        if (!(e instanceof NotFoundError)) throw e;
+      }
+    });
+
+    check("maxTasks limit blocks 4th add", () => {
+      svc.add({ title: "Task Two", priority: "medium" });
+      svc.add({ title: "Task Three", priority: "high" });
+      try {
+        svc.add({ title: "Task Four", priority: "low" });
+        throw new Error("Should have failed on 4th add");
+      } catch (e) {
+        if (!e.message.includes("Maximum")) throw e;
+      }
+    });
+
+    check("Partial update changes only done", () => {
+      const updated = svc.update(1, { done: true });
+      if (!updated.done || updated.title !== "Buy milk") {
+        throw new Error("Update mismatch");
+      }
+    });
+
+    check("loadSeed fetches tasks.json into fresh storage", async () => {
+      const seedSvc = new TaskService(new MemoryStorage(), { maxTasks: 20 });
+      const loaded = await seedSvc.loadSeed("./tasks.json");
+      if (loaded.length !== 5) throw new Error(`Expected 5 seed tasks, got ${loaded.length}`);
+    });
+  </script>
+</body>
+</html>
